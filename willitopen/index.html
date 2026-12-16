@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WillItOpen · Portability report</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f5f0,#121b1d);--fg:light-dark(#182f33,#ecf6f1);--paper:light-dark(white,#1c282b);--line:light-dark(#d7ded7,#38474b);--green:light-dark(#006e5a,#92f0c2);--red:light-dark(#aa3524,#ff9980);--gold:light-dark(#895a0c,#f8c66b)}
+*{box-sizing:border-box}
+body{margin:auto;padding:24px;max-width:1030px;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui}
+nav,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+nav{justify-content:space-between;border-bottom:1px solid var(--line);padding:8px 0 22px}
+b{font-size:21px;letter-spacing:-.7px}
+small,footer{font-size:14px}
+h1{font:500 clamp(36px,5vw,62px)/1.08 Georgia;letter-spacing:-1.8px;margin:44px 0 15px}
+p{margin:6px 0 15px}
+button,select,input{border:1px solid var(--line);border-radius:9px;background:var(--paper);color:inherit;font:inherit;padding:10px 16px;max-width:100%}
+button{font-weight:600;cursor:pointer}
+button:hover{border-color:var(--green)}
+.primary{background:var(--green);color:var(--paper)}
+#drop{border:2px dashed var(--line);padding:44px 18px;border-radius:18px;text-align:center;background:var(--paper);margin:26px 0}
+#drop.over{border-color:var(--green)}
+#drop .row{justify-content:center;margin:18px 0}
+#status,nav small,.hint{color:var(--green)}
+#stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:22px 0}
+#stats div,article{background:var(--paper);padding:20px;border:1px solid var(--line);border-radius:14px}
+strong{display:block;font-size:32px}
+article{margin:14px 0;overflow-wrap:anywhere}
+article p{font:15px/1.5 ui-monospace,monospace;margin:10px 0}
+.error{color:var(--red)}
+.warning{color:var(--gold)}
+em{font:700 13px system-ui;text-transform:uppercase;letter-spacing:.6px}
+#query{flex:1;min-width:165px}
+footer{margin-top:38px;border-top:1px solid var(--line);padding:18px 0}
+@media(max-width:540px){body{padding:14px}#stats div{padding:10px}strong{font-size:24px}}
+</style>
+<nav><b>◩ &nbsp;WillItOpen</b><small>Local inspection &nbsp; / &nbsp; v0.1</small></nav>
+<h1 id="headline">Ready to share your project?</h1>
+<p id="subtitle">Catch missing data, broken links and paths that only work on your computer.</p>
+<section id="drop" hidden>
+<b>Drop a ZIP here</b>
+<div class="row"><button class="primary" id="pick">Choose ZIP</button><button id="folder">Choose folder</button><button id="demo">Try a sample</button></div>
+<small>Processed on this computer. No project code runs. Web input limit 64 MB.</small>
+<input hidden id="zip" type="file" accept=".zip"><input hidden id="dir" type="file" webkitdirectory multiple>
+</section>
+<p role="status" id="status"></p>
+<main hidden>
+<div id="stats"></div>
+<div class="row"><input id="query" type="search" placeholder="Find a path or issue" aria-label="Search report">
+<select id="level" aria-label="Severity"><option value="">All findings</option><option value="error">Errors</option><option value="warning">Warnings</option></select>
+<button id="download">Save JSON</button><button id="again">New scan</button></div>
+<div id="results"></div>
+</main>
+<footer>Static checks cover common Python, notebook, Markdown, CSS and HTML references. Dynamic paths, runtime behavior and binary contents are outside this report. Review findings before sharing.</footer>
+<script>
+const token='__TOKEN__', $=id=>document.getElementById(id)
+let report=__REPORT__
+function add(parent,tag,text,cls=''){
+ const e=document.createElement(tag)
+ e.textContent=text
+ e.className=cls
+ parent.append(e)
+ return e
+}
+function render(){
+ const box=$('results')
+ box.replaceChildren()
+ const q=$('query').value.toLowerCase()
+ const rows=report.issues.filter(i=>(!$('level').value||i.level===$('level').value)&&Object.values(i).join(' ').toLowerCase().includes(q))
+ for(const i of rows){
+  const card=add(box,'article','')
+  add(card,'em',i.level+' / '+i.code,i.level)
+  add(card,'p',i.path+(i.line?' : '+i.line:'')+'  →  '+i.detail)
+  add(card,'div',i.fix,'hint')
+ }
+ if(!rows.length)add(box,'p',report.issues.length?'No matching findings.':'No issues detected by these checks. Test on another machine before shipping.')
+}
+function show(){
+ $('drop').hidden=true
+ document.querySelector('main').hidden=false
+ $('again').hidden=!token
+ $('query').value=$('level').value=''
+ const errors=report.issues.filter(i=>i.level==='error').length
+ $('headline').textContent=report.issues.length?'Review before sharing':'No issues detected'
+ $('subtitle').textContent=report.inspected+' text files inspected. '+(report.omitted?report.omitted+' additional findings omitted.':'All reported paths are relative to the scanned project or come from its contents.')
+ $('stats').replaceChildren()
+ for(const [n,l,c] of [[report.files,'Files',''],[errors,'Errors','error'],[report.issues.length-errors,'Warnings','warning']]){
+  const tile=add($('stats'),'div','')
+  add(tile,'strong',n,c)
+  add(tile,'small',l)
+ }
+ render()
+}
+async function run(files,folder=false){
+ $('status').textContent='Checking paths and references…'
+ try{
+  let body=files[0]
+  if(folder){
+   if(files.length>10000)throw Error('Use the CLI for large folders.')
+   const data=Object.create(null)
+   let total=0
+   for(const file of files){
+    const name=file.webkitRelativePath.split('/').slice(1).join('/')
+    if(/(^|\/)(\.git|node_modules|\.venv|__pycache__|\.pytest_cache)\//.test(name)) continue
+    data[name]={size:file.size}
+    if(/(\.(py|ipynb|md|html?|css)|requirements\.txt|pyproject\.toml)$/i.test(name)&&file.size<=2000000){
+     if((total+=file.size)>32000000)throw Error('Use the CLI for more than 32 MB of source text.')
+     data[name].text=await file.text()
+    }
+   }
+   body=JSON.stringify(data)
+  }
+  const res=await fetch(folder?'/folder':'/zip',{method:'POST',headers:{'X-Scan':token},body})
+  if(!res.ok)throw Error(await res.text())
+  report=await res.json()
+  $('status').textContent=''
+  show()
+ }catch(e){$('status').textContent=e.message}
+}
+$('pick').onclick=()=>$('zip').click()
+$('folder').onclick=()=>$('dir').click()
+$('zip').onchange=e=>run(e.target.files)
+$('dir').onchange=e=>run(e.target.files,true)
+$('drop').ondragover=e=>{e.preventDefault();$('drop').className='over'}
+$('drop').ondragleave=()=>$('drop').className=''
+$('drop').ondrop=e=>{e.preventDefault();$('drop').className='';run(e.dataTransfer.files)}
+$('demo').onclick=()=>run(Object.entries({'analysis.py':'import pandas as pd\npd.read_csv("Data/trial.csv")','data/trial.csv':'score','README.md':'[Notes](notes.md)'}).map(([name,text])=>({webkitRelativePath:'sample/'+name,size:text.length,text:async()=>text})),true)
+$('query').oninput=$('level').onchange=render
+$('again').onclick=()=>location.reload()
+$('download').onclick=()=>{
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}))
+ a.download='portability.json'
+ a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+if(report)show()
+else $('drop').hidden=false
+</script></html>
