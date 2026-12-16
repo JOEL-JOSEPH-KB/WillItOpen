@@ -48,6 +48,7 @@ footer{margin-top:38px;border-top:1px solid var(--line);padding:18px 0}
 <div class="row"><input id="query" type="search" placeholder="Find a path or issue" aria-label="Search report">
 <select id="level" aria-label="Severity"><option value="">All findings</option><option value="error">Errors</option><option value="warning">Warnings</option></select>
 <button id="download">Save JSON</button><button id="again">New scan</button></div>
+<p id="matches" role="status" aria-atomic="true"></p>
 <div id="results"></div>
 </main>
 <footer>Static checks cover common Python, notebook, Markdown, CSS and HTML references. Dynamic paths, runtime behavior and binary contents are outside this report. Review findings before sharing.</footer>
@@ -66,6 +67,9 @@ function render(){
  box.replaceChildren()
  const q=$('query').value.toLowerCase()
  const rows=report.issues.filter(i=>(!$('level').value||i.level===$('level').value)&&Object.values(i).join(' ').toLowerCase().includes(q))
+ const total=report.issues.length
+ const count=rows.length+' of '+total+(total===1?' finding':' findings')
+ if($('matches').textContent!==count)$('matches').textContent=count
  for(const i of rows){
   const card=add(box,'article','')
   add(card,'em',i.level+' / '+i.code,i.level)
