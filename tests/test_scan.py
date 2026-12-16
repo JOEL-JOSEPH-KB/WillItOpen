@@ -61,6 +61,15 @@ class Portability(unittest.TestCase):
             "index.html": '<img src="../outside.png">',
         }), {"case", "missing", "cwd", "outside"})
 
+    def test_percent_encoded_local_markdown_links(self):
+        for suffix in ("", "?download=1#section"):
+            with self.subTest(suffix=suffix):
+                files = {"README.md": f"[data](data/my%20file.csv{suffix})",
+                         "data/my file.csv": "value\n1\n"}
+                self.assertEqual(codes(files), set())
+                del files["data/my file.csv"]
+                self.assertEqual(codes(files), {"missing"})
+
     def test_notebook(self):
         notebook = {"cells": [{"cell_type": "code", "source": ["%matplotlib inline\n",
                      "import sklearn\n", "open('absent.csv')"]}]}
